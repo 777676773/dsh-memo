@@ -11,6 +11,7 @@
 """
 
 import argparse
+import ctypes
 import fcntl
 import json
 import os
@@ -118,6 +119,41 @@ def fmt_when(dt, now_dt=None):
 
 def clamp(v, lo, hi):
     return max(lo, min(hi, v))
+
+
+def skip_taskbar(widget):
+    """给窗口设置 _NET_WM_STATE_SKIP_TASKBAR / _SKIP_PAGER，避免出现在任务栏。"""
+    try:
+        win_id = int(widget.winId())
+    except Exception:
+        return
+    if not win_id:
+        return
+    try:
+        xlib = ctypes.CDLL("libX11.so.6")
+        xlib.XOpenDisplay.restype = ctypes.c_void_p
+        xlib.XOpenDisplay.argtypes = [ctypes.c_char_p]
+        dpy = xlib.XOpenDisplay(None)
+        if not dpy:
+            return
+        try:
+            xlib.XInternAtom.restype = ctypes.c_ulong
+            xlib.XInternAtom.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
+            wm_state = xlib.XInternAtom(dpy, b"_NET_WM_STATE", 0)
+            skip_taskbar = xlib.XInternAtom(dpy, b"_NET_WM_STATE_SKIP_TASKBAR", 0)
+            skip_pager = xlib.XInternAtom(dpy, b"_NET_WM_STATE_SKIP_PAGER", 0)
+            atoms = (ctypes.c_ulong * 2)(skip_taskbar, skip_pager)
+            xlib.XChangeProperty.restype = ctypes.c_int
+            xlib.XChangeProperty.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_ulong,
+                                             ctypes.c_ulong, ctypes.c_int, ctypes.c_int,
+                                             ctypes.c_void_p, ctypes.c_int]
+            # XA_ATOM = 4, PropModeReplace = 0, format 32
+            xlib.XChangeProperty(dpy, ctypes.c_ulong(win_id), wm_state, 4, 32, 0, atoms, 2)
+            xlib.XFlush(dpy)
+        finally:
+            xlib.XCloseDisplay(dpy)
+    except Exception:
+        pass
 
 
 def resolve_font():
@@ -860,6 +896,10 @@ class Toast(QWidget):
         self._timer.start()
         self.adjustSize()
 
+    def showEvent(self, e):
+        super().showEvent(e)
+        skip_taskbar(self)
+
     def _show_snooze_menu(self):
         menu = QMenu(self)
         for mins, label in ((5, "5 分钟后提醒"), (15, "15 分钟后提醒"), (60, "1 小时后提醒")):
@@ -1200,6 +1240,10 @@ class MemoWindow(QWidget):
         self._place_initial()
         self._update_top_btn()
         self.refresh()
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        skip_taskbar(self)
 
     def _build_ui(self):
         outer = QVBoxLayout(self)
