@@ -1,0 +1,54 @@
+{
+  "name": "dsh-memo",
+  "version": "1.0.0",
+  "description": "银河麒麟 / UKUI 桌面小窗口备忘录：快速输入多条备忘，分别设置到期与提醒时间，Win+M 呼出，关闭后最小化到托盘常驻。",
+  "type": "module",
+  "main": "./index.js",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/777676773/dsh-memo.git"
+  },
+  "homepage": "https://github.com/777676773/dsh-memo#readme",
+  "bugs": {
+    "url": "https://github.com/777676773/dsh-memo/issues"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "assets",
+    "locale",
+    "docs",
+    "cordis.patch.yml",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "dsh": "^0.3.0-rc.2"
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "memo",
+    "memo-pad",
+    "reminder",
+    "todo",
+    "ukui",
+    "kylin",
+    "wayland"
+  ],
+  "author": "777676773",
+  "license": "MIT"
+}
