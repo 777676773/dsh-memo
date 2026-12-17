@@ -22,5 +22,5 @@ DSH 插件市场（dsh-market）展示的是 [awesome-dsh-plugin](https://github
 ```bash
 dsh plugin --profile web add github:777676773/dsh-memo
 # 或使用 Release 附件
-dsh plugin --profile web add https://github.com/777676773/dsh-memo/releases/download/v1.0.0/dsh-memo-1.0.0.tgz
+dsh plugin --profile web add https://github.com/777676773/dsh-memo/releases/download/v1.0.1/dsh-memo-1.0.1.tgz
 ```

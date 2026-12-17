@@ -30,7 +30,7 @@ dsh plugin --profile web add github:777676773/dsh-memo
 也可以在 DSH 插件管理器中添加本目录安装（`plugin_manager action: install_bundle target: <本目录绝对路径>`），或用 Release 附件：
 
 ```bash
-dsh plugin --profile web add https://github.com/777676773/dsh-memo/releases/download/v1.0.0/dsh-memo-1.0.0.tgz
+dsh plugin --profile web add https://github.com/777676773/dsh-memo/releases/download/v1.0.1/dsh-memo-1.0.1.tgz
 ```
 
 启用插件后，它会把运行时文件安装到 `~/.local/share/dsh-memo/`，写入开机自启动 `~/.config/autostart/dsh-memo.desktop` 和应用菜单项，并启动托盘常驻守护进程、通过 KWin 脚本注册 `Win+M` 快捷键。DSH 内可用 `/memo` 命令打开同一个窗口。
