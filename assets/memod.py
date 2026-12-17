@@ -1299,6 +1299,9 @@ class Toast(QWidget):
     def showEvent(self, e):
         super().showEvent(e)
         skip_taskbar(self)
+        # Qt 在映射窗口时会重写 _NET_WM_STATE，映射后再补几次
+        for ms in (0, 60, 250):
+            QTimer.singleShot(ms, lambda: skip_taskbar(self))
 
     def _show_snooze_menu(self):
         menu = QMenu(self)
@@ -1786,6 +1789,9 @@ class MemoWindow(QWidget):
     def showEvent(self, e):
         super().showEvent(e)
         skip_taskbar(self)
+        # Qt 在映射窗口时会重写 _NET_WM_STATE，映射后再补几次
+        for ms in (0, 60, 250):
+            QTimer.singleShot(ms, lambda: skip_taskbar(self))
 
     def _build_ui(self):
         outer = QVBoxLayout(self)
@@ -2082,6 +2088,8 @@ class MemoWindow(QWidget):
             self.show()
             self.raise_()
             self.activateWindow()
+            for ms in (0, 60, 250):
+                QTimer.singleShot(ms, lambda: skip_taskbar(self))
         self._update_top_btn()
 
     def _update_top_btn(self):
