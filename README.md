@@ -13,6 +13,7 @@
 - **托盘常驻**：关闭/最小化只隐藏到系统托盘；托盘左键切换显示，右键菜单含 显示/隐藏、快速添加…、窗口置顶、开机自动启动、退出。
 - **置顶显示**：列表中的置顶条目排在最前并带图钉标记；窗口也可整体置顶。
 - **完成后划线**：点左侧圆圈完成，条目移入「已完成」并加删除线，可恢复。
+- **周期重复**：新建/编辑备忘录时勾选「重复」，可选 每天 / 每周几 / 每月几号 并设定时间；到点自动生成一条待办（带周期标签并提醒），完成或删除后下个周期仍会按点继续生成。列表里的「周期任务」分组可编辑、暂停/启用、删除规则。
 - **简洁界面**：无边框圆角卡片，右上角有置顶/最小化/关闭。
 
 ## 环境要求
@@ -30,7 +31,7 @@ dsh plugin --profile web add github:777676773/dsh-memo
 也可以在 DSH 插件管理器中添加本目录安装（`plugin_manager action: install_bundle target: <本目录绝对路径>`），或用 Release 附件：
 
 ```bash
-dsh plugin --profile web add https://github.com/777676773/dsh-memo/releases/download/v1.0.1/dsh-memo-1.0.1.tgz
+dsh plugin --profile web add https://github.com/777676773/dsh-memo/releases/download/v1.0.2/dsh-memo-1.0.2.tgz
 ```
 
 启用插件后，它会把运行时文件安装到 `~/.local/share/dsh-memo/`，写入开机自启动 `~/.config/autostart/dsh-memo.desktop` 和应用菜单项，并启动托盘常驻守护进程、通过 KWin 脚本注册 `Win+M` 快捷键。DSH 内可用 `/memo` 命令打开同一个窗口。

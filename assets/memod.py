@@ -11,6 +11,7 @@
 """
 
 import argparse
+import calendar
 import ctypes
 import fcntl
 import json
@@ -24,16 +25,16 @@ from datetime import datetime, timedelta
 
 os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
 
-from PyQt5.QtCore import (QDate, QDateTime, QObject, QPoint, QPointF, QRectF, QSize,
+from PyQt5.QtCore import (QDate, QDateTime, QObject, QPoint, QPointF, QRect, QRectF, QSize,
                           QTime, Qt, QTimer, pyqtSignal, pyqtSlot)
 from PyQt5.QtGui import (QColor, QFont, QFontDatabase, QGuiApplication, QIcon,
                          QLinearGradient, QPainter, QPainterPath, QPalette, QPen,
                          QPixmap)
 from PyQt5.QtWidgets import (QAbstractButton, QAbstractSpinBox, QAction, QApplication, QCheckBox,
-                             QDateTimeEdit, QDialog, QFrame, QGraphicsDropShadowEffect,
+                             QComboBox, QDateTimeEdit, QDialog, QFrame, QGraphicsDropShadowEffect,
                              QHBoxLayout, QLabel, QLineEdit, QMenu, QMessageBox,
-                             QPushButton, QScrollArea, QSizePolicy, QStackedWidget,
-                             QSystemTrayIcon, QToolButton, QVBoxLayout, QWidget)
+                             QLayout, QPushButton, QScrollArea, QSizePolicy, QSpinBox, QStackedWidget,
+                             QSystemTrayIcon, QTimeEdit, QToolButton, QVBoxLayout, QWidget)
 from PyQt5.QtDBus import QDBusConnection, QDBusInterface, QDBusMessage
 
 # --------------------------------------------------------------------------- 常量
@@ -223,7 +224,16 @@ QDateTimeEdit#timeEdit { background: #ffffff; border: 1px solid #e3e7ed; border-
 QDateTimeEdit#timeEdit:focus { border: 1px solid #9db1f8; }
 QDateTimeEdit#timeEdit::drop-down { border: none; width: 22px; }
 QDateTimeEdit#timeEdit:disabled { background: #f7f8fa; border-color: #eef0f3; color: #b3b9c2; }
+QTimeEdit#timeEdit, QSpinBox#timeEdit, QComboBox#timeEdit { background: #ffffff; border: 1px solid #e3e7ed; border-radius: 8px; padding: 0 8px; min-height: 30px; max-height: 30px; font-size: 12px; color: #2b3038; }
+QTimeEdit#timeEdit:focus, QSpinBox#timeEdit:focus, QComboBox#timeEdit:focus { border: 1px solid #9db1f8; }
+QTimeEdit#timeEdit:disabled, QSpinBox#timeEdit:disabled, QComboBox#timeEdit:disabled { background: #f7f8fa; border-color: #eef0f3; color: #b3b9c2; }
+QComboBox#timeEdit::drop-down { border: none; width: 20px; }
+QComboBox#timeEdit QAbstractItemView { background: #ffffff; border: 1px solid #e6e9ee; padding: 4px; selection-background-color: #eef1ff; selection-color: #1f2329; outline: none; }
 QCheckBox { font-size: 13px; color: #333a44; spacing: 6px; }
+QPushButton#dayBtn { border: 1px solid #e3e6eb; border-radius: 12px; padding: 3px 6px;
+    font-size: 12px; color: #5c6572; background: #f7f8fa; min-width: 34px; }
+QPushButton#dayBtn:checked { background: #eaf0ff; border-color: #b9cbff; color: #3f5fe0;
+    font-weight: 600; }
 QLabel#dialogTitle { font-size: 15px; font-weight: 600; color: #1f2329; }
 QLabel#dialogHint { font-size: 11px; color: #9aa1ab; }
 QPushButton#primaryBtn { background: %(accent)s; color: #ffffff; border: none; border-radius: 8px; padding: 0 16px; font-size: 13px; font-weight: 600; min-height: 34px; max-height: 34px; }
@@ -280,6 +290,13 @@ class Icons:
             p.drawEllipse(QRectF(2.5, 2.5, 13, 13))
             p.drawLine(QPointF(9, 9), QPointF(9, 5.3))
             p.drawLine(QPointF(9, 9), QPointF(12, 10.5))
+        elif kind == "repeat":
+            path = QPainterPath()
+            path.arcMoveTo(QRectF(3.2, 3.2, 11.6, 11.6), 40)
+            path.arcTo(QRectF(3.2, 3.2, 11.6, 11.6), 40, 280)
+            p.drawPath(path)
+            p.drawLine(QPointF(12.4, 2.8), QPointF(14.9, 5.9))
+            p.drawLine(QPointF(14.9, 5.9), QPointF(11.1, 6.4))
         elif kind == "pin":
             p.drawLine(QPointF(4.2, 3.2), QPointF(13.8, 3.2))
             path = QPainterPath()
@@ -393,8 +410,82 @@ def make_chip(text, kind):
     return lbl
 
 
+class FlowLayout(QLayout):
+    """自动换行的流式布局，用于列表行里的标签 chips。"""
+
+    def __init__(self, parent=None, h_spacing=6, v_spacing=4):
+        super().__init__(parent)
+        self._items = []
+        self._h = h_spacing
+        self._v = v_spacing
+        self.setContentsMargins(0, 0, 0, 0)
+
+    def addItem(self, item):
+        self._items.append(item)
+
+    def count(self):
+        return len(self._items)
+
+    def itemAt(self, index):
+        if 0 <= index < len(self._items):
+            return self._items[index]
+        return None
+
+    def takeAt(self, index):
+        if 0 <= index < len(self._items):
+            return self._items.pop(index)
+        return None
+
+    def expandingDirections(self):
+        return Qt.Orientations(Qt.Orientation(0))
+
+    def hasHeightForWidth(self):
+        return True
+
+    def heightForWidth(self, width):
+        return self._do_layout(QRect(0, 0, width, 0), True)
+
+    def setGeometry(self, rect):
+        super().setGeometry(rect)
+        self._do_layout(rect, False)
+
+    def sizeHint(self):
+        return self.minimumSize()
+
+    def minimumSize(self):
+        s = QSize()
+        for item in self._items:
+            s = s.expandedTo(item.minimumSize())
+        m = self.contentsMargins()
+        return s + QSize(m.left() + m.right(), m.top() + m.bottom())
+
+    def _do_layout(self, rect, test_only):
+        m = self.contentsMargins()
+        x = rect.x() + m.left()
+        y = rect.y() + m.top()
+        right = rect.right() - m.right()
+        line_h = 0
+        for item in self._items:
+            w = item.widget()
+            if w is not None and w.isHidden():
+                continue
+            hint = item.sizeHint()
+            if x + hint.width() > right and line_h > 0:
+                x = rect.x() + m.left()
+                y += line_h + self._v
+                line_h = 0
+            if not test_only:
+                item.setGeometry(QRect(QPoint(x, y), hint))
+            x += hint.width() + self._h
+            line_h = max(line_h, hint.height())
+        return y + line_h + m.bottom() - rect.y()
+
+
 def build_chips(memo, now_dt):
     chips = []
+    label = memo.get("recurrence_label")
+    if label:
+        chips.append(make_chip("周期 · " + label, "blue"))
     if memo.get("done"):
         done_at = parse_iso(memo.get("done_at"))
         text = "已完成" + (" · " + fmt_when(done_at, now_dt) if done_at else "")
@@ -418,6 +509,97 @@ def build_chips(memo, now_dt):
     return chips
 
 
+# --------------------------------------------------------------------------- 周期规则
+WEEKDAY_LABELS = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
+
+
+def rule_from_dict(d):
+    """规范化重复规则；无效返回 None。"""
+    if not isinstance(d, dict):
+        return None
+    rtype = d.get("type")
+    if rtype not in ("daily", "weekly", "monthly"):
+        return None
+    t = d.get("time") or "09:00"
+    try:
+        hh, mm = [int(x) for x in str(t).split(":")[:2]]
+    except Exception:
+        hh, mm = 9, 0
+    rule = {"type": rtype, "time": "%02d:%02d" % (clamp(hh, 0, 23), clamp(mm, 0, 59))}
+    if rtype == "weekly":
+        wds = []
+        for x in (d.get("weekdays") or []):
+            try:
+                v = int(x)
+            except Exception:
+                continue
+            if 0 <= v <= 6 and v not in wds:
+                wds.append(v)
+        if not wds:
+            wds = [datetime.now().weekday()]
+        rule["weekdays"] = sorted(wds)
+    elif rtype == "monthly":
+        try:
+            day = int(d.get("monthday") or 1)
+        except Exception:
+            day = 1
+        rule["monthday"] = clamp(day, 1, 31)
+    return rule
+
+
+def next_occurrence(rule, after_dt, inclusive=False):
+    """返回 after_dt 之后（inclusive 时为 >=）的下一次触发时间。"""
+    rule = rule_from_dict(rule)
+    if rule is None:
+        return None
+    after_dt = (after_dt or datetime.now()).replace(microsecond=0)
+    hh, mm = [int(x) for x in rule["time"].split(":")]
+    rtype = rule["type"]
+    if rtype == "daily":
+        cand = after_dt.replace(hour=hh, minute=mm, second=0)
+        if cand < after_dt or (cand == after_dt and not inclusive):
+            cand += timedelta(days=1)
+        return cand
+    if rtype == "weekly":
+        wds = rule.get("weekdays") or [after_dt.weekday()]
+        for off in range(0, 15):
+            d = after_dt.date() + timedelta(days=off)
+            if d.weekday() not in wds:
+                continue
+            cand = datetime(d.year, d.month, d.day, hh, mm)
+            if cand > after_dt or (inclusive and cand == after_dt):
+                return cand
+        return None
+    if rtype == "monthly":
+        day = rule.get("monthday", 1)
+        y, mo = after_dt.year, after_dt.month
+        for _ in range(0, 60):
+            last = calendar.monthrange(y, mo)[1]
+            dd = min(day, last)
+            cand = datetime(y, mo, dd, hh, mm)
+            if cand > after_dt or (inclusive and cand == after_dt):
+                return cand
+            mo += 1
+            if mo > 12:
+                mo = 1
+                y += 1
+        return None
+    return None
+
+
+def describe_rule(rule):
+    rule = rule_from_dict(rule)
+    if rule is None:
+        return ""
+    suffix = " " + rule["time"]
+    if rule["type"] == "daily":
+        return "每天" + suffix
+    if rule["type"] == "weekly":
+        days = "、".join(WEEKDAY_LABELS[d] for d in rule.get("weekdays", []))
+        return "每" + days + suffix
+    return "每月%d号%s" % (rule.get("monthday", 1), suffix)
+
+
 # --------------------------------------------------------------------------- 数据
 class MemoStore(QObject):
     changed = pyqtSignal()
@@ -425,7 +607,7 @@ class MemoStore(QObject):
     def __init__(self, path=None):
         super().__init__()
         self.path = path or DATA_FILE
-        self.data = {"version": 1, "settings": {}, "memos": []}
+        self.data = {"version": 1, "settings": {}, "memos": [], "recurring": []}
         self.load()
 
     def load(self):
@@ -435,6 +617,7 @@ class MemoStore(QObject):
             if isinstance(data, dict) and isinstance(data.get("memos"), list):
                 self.data = data
                 self.data.setdefault("settings", {})
+                self.data.setdefault("recurring", [])
         except FileNotFoundError:
             pass
         except Exception as e:
@@ -469,7 +652,14 @@ class MemoStore(QObject):
         text = (text or "").strip()
         if not text:
             return None
-        m = {
+        m = self._new_memo(text, due_at, remind_at, pinned)
+        self.memos.append(m)
+        self.save()
+        self.changed.emit()
+        return m
+
+    def _new_memo(self, text, due_at=None, remind_at=None, pinned=False):
+        return {
             "id": uuid.uuid4().hex[:12],
             "text": text,
             "created_at": iso(datetime.now()),
@@ -480,10 +670,6 @@ class MemoStore(QObject):
             "done_at": None,
             "alerted_for": None,
         }
-        self.memos.append(m)
-        self.save()
-        self.changed.emit()
-        return m
 
     def update(self, memo_id, **fields):
         m = self.get(memo_id)
@@ -542,6 +728,111 @@ class MemoStore(QObject):
         self.save()
         self.changed.emit()
         return True
+
+    # ---- 周期任务（规则模板：到点生成一条待办）
+    @property
+    def recurring(self):
+        return self.data.setdefault("recurring", [])
+
+    def get_rule(self, rule_id):
+        for r in self.recurring:
+            if r.get("id") == rule_id:
+                return r
+        return None
+
+    def add_recurring(self, text, rule, pinned=False, now=None):
+        text = (text or "").strip()
+        rule = rule_from_dict(rule)
+        if not text or rule is None:
+            return None
+        now_dt = now or datetime.now()
+        nxt = next_occurrence(rule, now_dt, inclusive=True)
+        if nxt is None:
+            return None
+        r = {
+            "id": uuid.uuid4().hex[:12],
+            "text": text,
+            "rule": rule,
+            "pinned": bool(pinned),
+            "enabled": True,
+            "created_at": iso(now_dt),
+            "last_run_at": None,
+            "next_run_at": iso(nxt),
+        }
+        self.recurring.append(r)
+        self.save()
+        self.changed.emit()
+        return r
+
+    def update_recurring(self, rule_id, text=None, rule=None, pinned=None, enabled=None, now=None):
+        r = self.get_rule(rule_id)
+        if r is None:
+            return False
+        now_dt = now or datetime.now()
+        if text is not None:
+            text = text.strip()
+            if not text:
+                return False
+            r["text"] = text
+        if pinned is not None:
+            r["pinned"] = bool(pinned)
+        if rule is not None:
+            nr = rule_from_dict(rule)
+            if nr is None:
+                return False
+            if nr != r.get("rule"):
+                r["rule"] = nr
+                r["next_run_at"] = iso(next_occurrence(nr, now_dt, inclusive=True))
+        if enabled is not None:
+            en = bool(enabled)
+            if en and not r.get("enabled"):
+                r["next_run_at"] = iso(next_occurrence(r.get("rule"), now_dt, inclusive=True))
+            r["enabled"] = en
+        self.save()
+        self.changed.emit()
+        return True
+
+    def toggle_recurring(self, rule_id):
+        r = self.get_rule(rule_id)
+        if r is None:
+            return False
+        return self.update_recurring(rule_id, enabled=not bool(r.get("enabled")))
+
+    def delete_recurring(self, rule_id):
+        before = len(self.recurring)
+        self.data["recurring"] = [r for r in self.recurring if r.get("id") != rule_id]
+        if len(self.recurring) != before:
+            self.save()
+            self.changed.emit()
+            return True
+        return False
+
+    def run_recurring_due(self, now_dt=None):
+        """把所有到点的周期规则各生成一条待办，并把规则推进到下一次。"""
+        now_dt = now_dt or datetime.now()
+        fired = []
+        for r in self.recurring:
+            if not r.get("enabled"):
+                continue
+            nxt = parse_iso(r.get("next_run_at"))
+            if nxt is None or nxt > now_dt:
+                continue
+            m = self._new_memo(r.get("text", ""), due_at=nxt, remind_at=None,
+                               pinned=bool(r.get("pinned")))
+            m["recurrence_id"] = r.get("id")
+            m["recurrence_label"] = describe_rule(r.get("rule"))
+            self.memos.append(m)
+            r["last_run_at"] = iso(now_dt)
+            nxt2 = next_occurrence(r.get("rule"), now_dt, inclusive=False)
+            if nxt2 is None:
+                r["enabled"] = False
+            else:
+                r["next_run_at"] = iso(nxt2)
+            fired.append((r, m))
+        if fired:
+            self.save()
+            self.changed.emit()
+        return fired
 
 
 def nearest_ts(m):
@@ -717,12 +1008,9 @@ class MemoRow(QWidget):
 
         chips = build_chips(memo, now_dt)
         if chips:
-            meta = QHBoxLayout()
-            meta.setContentsMargins(0, 0, 0, 0)
-            meta.setSpacing(6)
+            meta = FlowLayout(h_spacing=6, v_spacing=4)
             for c in chips:
                 meta.addWidget(c)
-            meta.addStretch(1)
             text_col.addLayout(meta)
 
         lay.addLayout(text_col, 1)
@@ -795,6 +1083,118 @@ class MemoRow(QWidget):
         menu.addSeparator()
         a = menu.addAction("删除")
         a.triggered.connect(lambda: self.delete_requested.emit(self.memo_id))
+        menu.exec_(e.globalPos())
+        e.accept()
+
+
+# --------------------------------------------------------------------------- 提醒弹窗
+class RecurringRow(QWidget):
+    edit_requested = pyqtSignal(str)
+    delete_requested = pyqtSignal(str)
+    toggle_requested = pyqtSignal(str)
+
+    def __init__(self, rule, now_dt, parent=None):
+        super().__init__(parent)
+        self.rule = rule
+        self.rule_id = rule["id"]
+        self._hover = False
+        self.setObjectName("memoRow")
+        self.setAttribute(Qt.WA_Hover, True)
+        self.setMouseTracking(True)
+
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(8, 9, 4, 9)
+        lay.setSpacing(8)
+
+        enabled = bool(rule.get("enabled"))
+        ic = QLabel(self)
+        ic.setPixmap(Icons.pixmap("repeat", ACCENT if enabled else "#c4c9d1", 16))
+        ic.setFixedSize(24, 24)
+        ic.setAlignment(Qt.AlignCenter)
+        lay.addWidget(ic, 0, Qt.AlignTop)
+
+        text_col = QVBoxLayout()
+        text_col.setContentsMargins(0, 1, 0, 0)
+        text_col.setSpacing(5)
+        self.text_label = QLabel(rule.get("text", ""), self)
+        self.text_label.setTextFormat(Qt.PlainText)
+        self.text_label.setWordWrap(True)
+        self.text_label.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
+        self.text_label.setFont(make_font(14, QFont.Normal))
+        self.text_label.setStyleSheet("color: %s;" % (TEXT if enabled else "#a3a9b2"))
+        text_col.addWidget(self.text_label)
+
+        chips = []
+        if not enabled:
+            chips.append(make_chip("已暂停", "muted"))
+        chips.append(make_chip(describe_rule(rule.get("rule")), "blue"))
+        nxt = parse_iso(rule.get("next_run_at"))
+        if enabled and nxt is not None:
+            chips.append(make_chip("下次 " + fmt_when(nxt, now_dt), "neutral"))
+        if chips:
+            meta = FlowLayout(h_spacing=6, v_spacing=4)
+            for c in chips:
+                meta.addWidget(c)
+            text_col.addLayout(meta)
+        lay.addLayout(text_col, 1)
+
+        self.actions = QWidget(self)
+        self.actions.setFixedWidth(82)
+        self.actions.setStyleSheet("background: transparent;")
+        al = QHBoxLayout(self.actions)
+        al.setContentsMargins(0, 0, 0, 0)
+        al.setSpacing(2)
+        al.setAlignment(Qt.AlignTop)
+        al.addStretch(1)
+        self.btn_edit = make_icon_button("edit", "编辑周期任务", "#8b929c", 15, 26, parent=self.actions)
+        self.btn_edit.clicked.connect(lambda: self.edit_requested.emit(self.rule_id))
+        self.btn_del = make_icon_button("trash", "删除周期任务", "#8b929c", 15, 26, parent=self.actions)
+        self.btn_del.clicked.connect(lambda: self.delete_requested.emit(self.rule_id))
+        al.addWidget(self.btn_edit)
+        al.addWidget(self.btn_del)
+        lay.addWidget(self.actions, 0, Qt.AlignTop)
+        self._apply_state()
+
+    def _apply_state(self):
+        self.btn_edit.setVisible(self._hover)
+        self.btn_del.setVisible(self._hover)
+
+    def enterEvent(self, e):
+        self._hover = True
+        self._apply_state()
+        self.update()
+        super().enterEvent(e)
+
+    def leaveEvent(self, e):
+        self._hover = False
+        self._apply_state()
+        self.update()
+        super().leaveEvent(e)
+
+    def paintEvent(self, e):
+        if self._hover:
+            p = QPainter(self)
+            p.setRenderHint(QPainter.Antialiasing, True)
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor("#f4f6f9"))
+            p.drawRoundedRect(self.rect().adjusted(0, 0, -1, -1), 10, 10)
+            p.end()
+
+    def mouseDoubleClickEvent(self, e):
+        if e.button() == Qt.LeftButton:
+            self.edit_requested.emit(self.rule_id)
+            e.accept()
+
+    def contextMenuEvent(self, e):
+        enabled = bool(self.rule.get("enabled"))
+        menu = QMenu(self)
+        a = menu.addAction("编辑")
+        a.triggered.connect(lambda: self.edit_requested.emit(self.rule_id))
+        a = menu.addAction("暂停" if enabled else "启用")
+        a.triggered.connect(lambda: self.toggle_requested.emit(self.rule_id))
+        menu.addSeparator()
+        a = menu.addAction("删除")
+        a.triggered.connect(lambda: self.delete_requested.emit(self.rule_id))
         menu.exec_(e.globalPos())
         e.accept()
 
@@ -985,19 +1385,20 @@ class ClickableDateTimeEdit(QDateTimeEdit):
 
 
 class MemoDialog(QDialog):
-    def __init__(self, parent=None, memo=None, prefill_text=""):
+    def __init__(self, parent=None, memo=None, prefill_text="", rule=None):
         super().__init__(parent)
         self.setObjectName("memoDialog")
         self.setWindowFlags(Qt.Dialog | Qt.FramelessWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setModal(True)
         self.memo = memo
-        self._editing = memo is not None
+        self.rule = rule
+        self._editing = memo is not None or rule is not None
         self._syncing = False
         self._remind_follow = True
         self._drag_offset = None
         self._dragging = False
-        self._result = {"text": "", "due_at": None, "remind_at": None}
+        self._result = {"text": "", "due_at": None, "remind_at": None, "recurrence": None}
         self._build()
         self._load(memo, prefill_text)
         self.setFixedWidth(396)
@@ -1020,7 +1421,14 @@ class MemoDialog(QDialog):
 
         head = QHBoxLayout()
         head.setSpacing(6)
-        title = QLabel("编辑备忘录" if self._editing else "添加备忘录", self)
+        if self.rule is not None:
+            title_text = "编辑周期任务"
+        elif self._editing:
+            title_text = "编辑备忘录"
+        else:
+            title_text = "添加备忘录"
+        title = QLabel(title_text, self)
+        self.title_label = title
         title.setObjectName("dialogTitle")
         close = make_icon_button("close", "关闭", "#8b929c", 14, 26, "iconBtn", self)
         close.clicked.connect(self.reject)
@@ -1036,6 +1444,12 @@ class MemoDialog(QDialog):
         self.text_edit.textChanged.connect(self._on_text_changed)
         v.addWidget(self.text_edit)
 
+        self.single_box = QWidget(self)
+        self.single_box.setStyleSheet("background: transparent;")
+        sv = QVBoxLayout(self.single_box)
+        sv.setContentsMargins(0, 0, 0, 0)
+        sv.setSpacing(12)
+
         due_row = QHBoxLayout()
         due_row.setSpacing(8)
         self.due_cb = QCheckBox("到期时间", self)
@@ -1048,7 +1462,7 @@ class MemoDialog(QDialog):
         self.due_edit.setMinimumWidth(150)
         due_row.addWidget(self.due_cb)
         due_row.addWidget(self.due_edit, 1)
-        v.addLayout(due_row)
+        sv.addLayout(due_row)
 
         rem_row = QHBoxLayout()
         rem_row.setSpacing(8)
@@ -1062,7 +1476,7 @@ class MemoDialog(QDialog):
         self.remind_edit.setMinimumWidth(150)
         rem_row.addWidget(self.remind_cb)
         rem_row.addWidget(self.remind_edit, 1)
-        v.addLayout(rem_row)
+        sv.addLayout(rem_row)
 
         pre = QHBoxLayout()
         pre.setSpacing(6)
@@ -1076,12 +1490,73 @@ class MemoDialog(QDialog):
             pre.addWidget(b)
             self.preset_btns.append(b)
         pre.addStretch(1)
-        v.addLayout(pre)
+        sv.addLayout(pre)
 
         hint = QLabel("不单独设置提醒时间时，到期时会自动提醒。到期前/后状态会在列表里高亮显示。", self)
         hint.setObjectName("dialogHint")
         hint.setWordWrap(True)
-        v.addWidget(hint)
+        sv.addWidget(hint)
+        v.addWidget(self.single_box)
+
+        recur_row = QHBoxLayout()
+        recur_row.setSpacing(8)
+        self.recur_cb = QCheckBox("重复", self)
+        self.recur_cb.setFixedWidth(82)
+        self.recur_combo = QComboBox(self)
+        self.recur_combo.setObjectName("timeEdit")
+        self.recur_combo.addItem("每天", "daily")
+        self.recur_combo.addItem("每周", "weekly")
+        self.recur_combo.addItem("每月", "monthly")
+        self.recur_combo.setFocusPolicy(Qt.NoFocus)
+        self.recur_time = QTimeEdit(self)
+        self.recur_time.setObjectName("timeEdit")
+        self.recur_time.setDisplayFormat("HH:mm")
+        self.recur_time.setButtonSymbols(QAbstractSpinBox.NoButtons)
+        self.recur_time.setFixedWidth(72)
+        self.recur_time.setFocusPolicy(Qt.NoFocus)
+        recur_row.addWidget(self.recur_cb)
+        recur_row.addWidget(self.recur_combo, 1)
+        recur_row.addWidget(self.recur_time)
+        v.addLayout(recur_row)
+
+        self.week_box = QWidget(self)
+        self.week_box.setStyleSheet("background: transparent;")
+        wl = QHBoxLayout(self.week_box)
+        wl.setContentsMargins(0, 0, 0, 0)
+        wl.setSpacing(4)
+        self.week_cbs = []
+        for i, label in enumerate(WEEKDAY_LABELS):
+            cb = QPushButton(label, self.week_box)
+            cb.setObjectName("dayBtn")
+            cb.setCheckable(True)
+            cb.setCursor(Qt.PointingHandCursor)
+            cb.setFocusPolicy(Qt.NoFocus)
+            wl.addWidget(cb)
+            self.week_cbs.append(cb)
+        wl.addStretch(1)
+        v.addWidget(self.week_box)
+
+        self.month_box = QWidget(self)
+        self.month_box.setStyleSheet("background: transparent;")
+        ml = QHBoxLayout(self.month_box)
+        ml.setContentsMargins(0, 0, 0, 0)
+        ml.setSpacing(6)
+        ml.addWidget(QLabel("每月", self.month_box))
+        self.monthday = QSpinBox(self.month_box)
+        self.monthday.setObjectName("timeEdit")
+        self.monthday.setRange(1, 31)
+        self.monthday.setValue(datetime.now().day)
+        self.monthday.setFixedWidth(66)
+        self.monthday.setFocusPolicy(Qt.NoFocus)
+        ml.addWidget(self.monthday)
+        ml.addWidget(QLabel("号", self.month_box))
+        ml.addStretch(1)
+        v.addWidget(self.month_box)
+
+        self.recur_hint = QLabel("到点会自动生成一条待办；完成后下个周期仍会按点继续生成。", self)
+        self.recur_hint.setObjectName("dialogHint")
+        self.recur_hint.setWordWrap(True)
+        v.addWidget(self.recur_hint)
 
         btns = QHBoxLayout()
         btns.setSpacing(8)
@@ -1105,13 +1580,15 @@ class MemoDialog(QDialog):
         self.due_edit.dateTimeChanged.connect(self._on_due_changed)
         self.remind_cb.toggled.connect(self._on_remind_toggled)
         self.remind_edit.dateTimeChanged.connect(self._on_remind_changed)
+        self.recur_cb.toggled.connect(self._on_recur_toggled)
+        self.recur_combo.currentIndexChanged.connect(self._on_recur_type_changed)
 
     def _load(self, memo, prefill_text):
         now_dt = datetime.now()
         nxt = (now_dt + timedelta(hours=1)).replace(minute=0, second=0, microsecond=0)
         due_dt = parse_iso(memo.get("due_at")) if memo else None
         rem_dt = parse_iso(memo.get("remind_at")) if memo else None
-        text = (memo.get("text") if memo else prefill_text) or ""
+        text = (self.rule.get("text") if self.rule else (memo.get("text") if memo else prefill_text)) or ""
         self._syncing = True
         self.text_edit.setText(text)
         self.text_edit.setCursorPosition(len(text))
@@ -1120,13 +1597,48 @@ class MemoDialog(QDialog):
         self.due_edit.setDateTime(to_qdt(due_dt or nxt))
         self.remind_edit.setDateTime(to_qdt(rem_dt or due_dt or nxt))
         self._remind_follow = (rem_dt is None) or (due_dt is not None and rem_dt == due_dt)
+        if self.rule is not None:
+            rr = rule_from_dict(self.rule.get("rule")) or {"type": "daily", "time": "09:00"}
+            self.recur_cb.setChecked(True)
+            idx = self.recur_combo.findData(rr.get("type"))
+            self.recur_combo.setCurrentIndex(max(0, idx))
+            try:
+                hh, mm = [int(x) for x in rr.get("time", "09:00").split(":")[:2]]
+            except Exception:
+                hh, mm = 9, 0
+            self.recur_time.setTime(QTime(hh, mm))
+            wds = rr.get("weekdays") or [now_dt.weekday()]
+            for i, cb in enumerate(self.week_cbs):
+                cb.setChecked(i in wds)
+            self.monthday.setValue(int(rr.get("monthday", now_dt.day)))
+        else:
+            self.recur_cb.setChecked(False)
+            self.recur_combo.setCurrentIndex(0)
+            self.recur_time.setTime(QTime(9, 0))
+            for i, cb in enumerate(self.week_cbs):
+                cb.setChecked(i == now_dt.weekday())
+            self.monthday.setValue(now_dt.day)
         self._syncing = False
         self._sync_enabled()
 
     def _sync_enabled(self):
-        due_on = self.due_cb.isChecked()
+        recur_on = self.recur_cb.isChecked()
+        if self.rule is not None:
+            self.title_label.setText("编辑周期任务")
+        elif recur_on:
+            self.title_label.setText("添加周期任务")
+        else:
+            self.title_label.setText("编辑备忘录" if self._editing else "添加备忘录")
+        self.recur_combo.setEnabled(recur_on)
+        self.recur_time.setEnabled(recur_on)
+        self.single_box.setVisible(not recur_on)
+        self.recur_hint.setVisible(recur_on)
+        rtype = self.recur_combo.currentData() if recur_on else None
+        self.week_box.setVisible(rtype == "weekly")
+        self.month_box.setVisible(rtype == "monthly")
+        due_on = (not recur_on) and self.due_cb.isChecked()
         self.due_edit.setEnabled(due_on)
-        self.remind_edit.setEnabled(self.remind_cb.isChecked())
+        self.remind_edit.setEnabled((not recur_on) and self.remind_cb.isChecked())
         for b in self.preset_btns:
             b.setEnabled(due_on)
         self.save_btn.setEnabled(bool(self.text_edit.text().strip()))
@@ -1172,13 +1684,43 @@ class MemoDialog(QDialog):
         self._remind_follow = (delta == 0)
         self._sync_enabled()
 
+    def _on_recur_toggled(self, checked):
+        if self._syncing:
+            return
+        self._sync_enabled()
+        self.adjustSize()
+
+    def _on_recur_type_changed(self, idx):
+        if self._syncing:
+            return
+        self._sync_enabled()
+        self.adjustSize()
+
+    def _collect_rule(self):
+        rtype = self.recur_combo.currentData() or "daily"
+        t = self.recur_time.time()
+        rule = {"type": rtype, "time": "%02d:%02d" % (t.hour(), t.minute())}
+        if rtype == "weekly":
+            wds = [i for i, cb in enumerate(self.week_cbs) if cb.isChecked()]
+            if not wds:
+                wds = [datetime.now().weekday()]
+            rule["weekdays"] = wds
+        elif rtype == "monthly":
+            rule["monthday"] = int(self.monthday.value())
+        return rule
+
     def _accept(self):
         text = self.text_edit.text().strip()
         if not text:
             return
-        due = self.due_edit.dateTime().toPyDateTime() if self.due_cb.isChecked() else None
-        rem = self.remind_edit.dateTime().toPyDateTime() if self.remind_cb.isChecked() else None
-        self._result = {"text": text, "due_at": round_seconds(due), "remind_at": round_seconds(rem)}
+        if self.recur_cb.isChecked():
+            self._result = {"text": text, "due_at": None, "remind_at": None,
+                            "recurrence": self._collect_rule()}
+        else:
+            due = self.due_edit.dateTime().toPyDateTime() if self.due_cb.isChecked() else None
+            rem = self.remind_edit.dateTime().toPyDateTime() if self.remind_cb.isChecked() else None
+            self._result = {"text": text, "due_at": round_seconds(due),
+                            "remind_at": round_seconds(rem), "recurrence": None}
         self.accept()
 
     def values(self):
@@ -1381,17 +1923,26 @@ class MemoWindow(QWidget):
         now_dt = datetime.now()
         pending = [m for m in memos if not m.get("done")]
         done = [m for m in memos if m.get("done")]
+        rules = sorted(self.store.recurring,
+                       key=lambda r: (0 if r.get("enabled") else 1,
+                                      r.get("next_run_at") or "~"))
         pending.sort(key=sort_pending_key)
         done.sort(key=sort_done_key)
         for m in pending:
             self._add_row(MemoRow(m, now_dt, self.list_container))
+        if rules:
+            self._add_row(self._make_section_header("周期任务 · %d" % len(rules)))
+            for r in rules:
+                self._add_row(RecurringRow(r, now_dt, self.list_container))
         if done:
-            self._add_row(self._make_section_header(len(done)))
+            self._add_row(self._make_section_header("已完成 · %d" % len(done),
+                                                    "清除已完成", self._clear_done))
             for m in done:
                 self._add_row(MemoRow(m, now_dt, self.list_container))
         self.rows_layout.addStretch(1)
-        self.stack.setCurrentWidget(self.scroll if memos else self.empty)
-        if memos:
+        has_content = bool(memos or rules)
+        self.stack.setCurrentWidget(self.scroll if has_content else self.empty)
+        if has_content:
             self.footer_left.setText("未完成 %d 条 · 已完成 %d 条" % (len(pending), len(done)))
         else:
             self.footer_left.setText("")
@@ -1402,24 +1953,30 @@ class MemoWindow(QWidget):
             w.pin_clicked.connect(self._on_pin)
             w.edit_requested.connect(self._on_edit)
             w.delete_requested.connect(self._on_delete)
+        elif isinstance(w, RecurringRow):
+            w.edit_requested.connect(self._on_rule_edit)
+            w.delete_requested.connect(self._on_rule_delete)
+            w.toggle_requested.connect(self._on_rule_toggle)
         self.rows_layout.addWidget(w)
 
-    def _make_section_header(self, count):
+    def _make_section_header(self, title, link_text=None, link_cb=None):
         w = QWidget(self.list_container)
         w.setStyleSheet("background: transparent;")
         h = QHBoxLayout(w)
         h.setContentsMargins(8, 14, 6, 4)
         h.setSpacing(4)
-        lbl = QLabel("已完成 · %d" % count, w)
+        lbl = QLabel(title, w)
         lbl.setObjectName("sectionLabel")
-        btn = QPushButton("清除已完成", w)
-        btn.setObjectName("linkBtn")
-        btn.setCursor(Qt.PointingHandCursor)
-        btn.setFocusPolicy(Qt.NoFocus)
-        btn.clicked.connect(self._clear_done)
         h.addWidget(lbl)
         h.addStretch(1)
-        h.addWidget(btn)
+        if link_text:
+            btn = QPushButton(link_text, w)
+            btn.setObjectName("linkBtn")
+            btn.setCursor(Qt.PointingHandCursor)
+            btn.setFocusPolicy(Qt.NoFocus)
+            if link_cb is not None:
+                btn.clicked.connect(link_cb)
+            h.addWidget(btn)
         return w
 
     # ---- 行为
@@ -1434,6 +1991,15 @@ class MemoWindow(QWidget):
 
     def _on_delete(self, memo_id):
         self.store.delete(memo_id)
+
+    def _on_rule_edit(self, rule_id):
+        self.edit_rule(rule_id)
+
+    def _on_rule_delete(self, rule_id):
+        self.store.delete_recurring(rule_id)
+
+    def _on_rule_toggle(self, rule_id):
+        self.store.toggle_recurring(rule_id)
 
     def _clear_done(self):
         n = sum(1 for m in self.store.memos if m.get("done"))
@@ -1466,7 +2032,10 @@ class MemoWindow(QWidget):
         dlg = MemoDialog(self, None, text)
         if dlg.exec_() == QDialog.Accepted:
             vals = dlg.values()
-            self.store.add(vals["text"], vals["due_at"], vals["remind_at"])
+            if vals.get("recurrence"):
+                self.store.add_recurring(vals["text"], vals["recurrence"])
+            else:
+                self.store.add(vals["text"], vals["due_at"], vals["remind_at"])
             self.input.clear()
             self.input.setFocus()
 
@@ -1477,8 +2046,28 @@ class MemoWindow(QWidget):
         dlg = MemoDialog(self, m)
         if dlg.exec_() == QDialog.Accepted:
             vals = dlg.values()
-            self.store.update(memo_id, text=vals["text"],
-                              due_at=iso(vals["due_at"]), remind_at=iso(vals["remind_at"]))
+            if vals.get("recurrence"):
+                pinned = bool(m.get("pinned"))
+                self.store.delete(memo_id)
+                self.store.add_recurring(vals["text"], vals["recurrence"], pinned=pinned)
+            else:
+                self.store.update(memo_id, text=vals["text"],
+                                  due_at=iso(vals["due_at"]), remind_at=iso(vals["remind_at"]))
+
+    def edit_rule(self, rule_id):
+        r = self.store.get_rule(rule_id)
+        if r is None:
+            return
+        dlg = MemoDialog(self, rule=r)
+        if dlg.exec_() == QDialog.Accepted:
+            vals = dlg.values()
+            if vals.get("recurrence"):
+                self.store.update_recurring(rule_id, text=vals["text"], rule=vals["recurrence"])
+            else:
+                nxt = parse_iso(r.get("next_run_at"))
+                pinned = bool(r.get("pinned"))
+                self.store.delete_recurring(rule_id)
+                self.store.add(vals["text"], due_at=nxt, pinned=pinned)
 
     # ---- 窗口置顶
     def _toggle_on_top(self):
@@ -1743,12 +2332,19 @@ class MemoController(QObject):
             due = parse_iso(m.get("due_at"))
             rem = parse_iso(m.get("remind_at"))
             parts.append((m.get("id"), bool(m.get("done")), bool(m.get("pinned")),
-                          m.get("alerted_for"),
+                          m.get("alerted_for"), m.get("recurrence_label"),
                           bool(due is not None and not m.get("done") and due <= now_dt),
                           bool(rem is not None and rem <= now_dt)))
-        return (today, tuple(parts))
+        rules = tuple((r.get("id"), bool(r.get("enabled")), r.get("next_run_at"),
+                       r.get("text"), json.dumps(r.get("rule"), sort_keys=True))
+                      for r in self.store.recurring)
+        return (today, tuple(parts), rules)
 
     def tick(self):
+        try:
+            self.store.run_recurring_due(datetime.now())
+        except Exception as e:
+            log("recurring tick failed: %s" % e)
         self.engine.check()
         sig = self._display_signature()
         if sig != self._last_sig:
@@ -1773,8 +2369,15 @@ class MemoController(QObject):
             "always_on_top": bool(self.store.settings.get("always_on_top")),
             "pending": pending,
             "done": done,
+            "recurring": [
+                {"id": r.get("id"), "text": r.get("text"), "rule": r.get("rule"),
+                 "enabled": bool(r.get("enabled")), "pinned": bool(r.get("pinned")),
+                 "next_run_at": r.get("next_run_at"), "last_run_at": r.get("last_run_at")}
+                for r in self.store.recurring
+            ],
             "memos": [
-                {k: m.get(k) for k in ("id", "text", "done", "pinned", "due_at", "remind_at", "alerted_for")}
+                {k: m.get(k) for k in ("id", "text", "done", "pinned", "due_at", "remind_at",
+                                       "alerted_for", "recurrence_id", "recurrence_label")}
                 for m in self.store.memos
             ],
         }

@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Quick memo",
-    "description": "A small desktop memo window for Kylin / UKUI: type in the top field and press Enter to add several memos, each with its own due date and reminder time. Press Win+M to show or hide it; closing it keeps it in the system tray with a right-click menu (show/hide, quick add, always on top, start at login, quit). Memos can be pinned to the top and are struck through once completed. Reminders pop up on screen with a sound and a tray notification. The plugin starts a tray daemon, writes the Win+M shortcut through a KWin script and registers the /memo command in DSH. Requires system python3 with PyQt5; on non-UKUI desktops it does not start.",
+    "description": "A small desktop memo window for Kylin / UKUI: type in the top field and press Enter to add several memos, each with its own due date and reminder time. Press Win+M to show or hide it; closing it keeps it in the system tray with a right-click menu (show/hide, quick add, always on top, start at login, quit). Memos can be pinned to the top and are struck through once completed. Daily, weekly (weekday) and monthly (day-of-month) recurring rules create a new to-do automatically when due; it keeps recurring after completion. Reminders pop up on screen with a sound and a tray notification. The plugin starts a tray daemon, writes the Win+M shortcut through a KWin script and registers the /memo command in DSH. Requires system python3 with PyQt5; on non-UKUI desktops it does not start.",
     "detail": "docs/DETAIL.md"
   }
 }
