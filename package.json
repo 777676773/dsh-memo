@@ -1,6 +1,6 @@
 {
   "name": "dsh-memo",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "银河麒麟 / UKUI 桌面小窗口备忘录：快速输入多条备忘，分别设置到期与提醒时间，Win+M 呼出，关闭后最小化到托盘常驻。",
   "type": "module",
   "main": "./index.js",

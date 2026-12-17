@@ -26,34 +26,71 @@ async function run(command, args, timeout = 5000) {
   return stdout.trim()
 }
 
-async function stopDaemon(dir) {
+function versionIsNewer(a, b) {
+  const pa = String(a).trim().split('.').map(Number)
+  const pb = String(b).trim().split('.').map(Number)
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const x = pa[i] || 0
+    const y = pb[i] || 0
+    if (x > y) return true
+    if (x < y) return false
+  }
+  return false
+}
+
+async function collectDaemonPids(dir) {
+  const pids = new Set()
   try {
     const pid = Number.parseInt((await readFile(path.join(dir, 'lock'), 'utf8')).trim(), 10)
-    if (!Number.isInteger(pid) || pid <= 1) return
-    const cmdline = await readFile(`/proc/${pid}/cmdline`, 'utf8').catch(() => '')
-    if (cmdline.includes(path.join(dir, 'memod.py'))) {
-      process.kill(pid, 'SIGTERM')
-      await new Promise(resolve => setTimeout(resolve, 400))
+    if (Number.isInteger(pid) && pid > 1) {
+      const cmdline = await readFile(`/proc/${pid}/cmdline`, 'utf8').catch(() => '')
+      if (cmdline.includes(path.join(dir, 'memod.py'))) pids.add(pid)
     }
   } catch {
     // 没有 lock 或进程已退出
   }
+  try {
+    // lock 丢失/为空时按命令行兜底查找
+    const { stdout } = await execFileAsync('pgrep', ['-u', os.userInfo().username, '-f', path.join(dir, 'memod.py')], { timeout: 3000 })
+    for (const line of stdout.split(/\s+/)) {
+      const pid = Number.parseInt(line, 10)
+      if (Number.isInteger(pid) && pid > 1 && pid !== process.pid) pids.add(pid)
+    }
+  } catch {
+    // 没有匹配进程
+  }
+  return [...pids]
+}
+
+async function stopDaemon(dir) {
+  const pids = await collectDaemonPids(dir)
+  for (const pid of pids) {
+    try {
+      process.kill(pid, 'SIGTERM')
+    } catch {
+      // 进程可能已退出
+    }
+  }
+  if (pids.length) await new Promise(resolve => setTimeout(resolve, 500))
 }
 
 async function installRuntime() {
   await mkdir(DATA_DIR, { recursive: true })
   const versionFile = path.join(DATA_DIR, 'plugin-version')
-  const installedVersion = await readFile(versionFile, 'utf8').catch(() => '')
-  if (installedVersion.trim() && installedVersion.trim() !== VERSION) {
-    await stopDaemon(DATA_DIR)
+  const installedVersion = (await readFile(versionFile, 'utf8').catch(() => '')).trim()
+  // 如果运行时已被更新版本（例如手动部署的修复版）覆盖，旧插件不得降级覆盖
+  const runtimeIsNewer = Boolean(installedVersion) && versionIsNewer(installedVersion, VERSION)
+  if (!runtimeIsNewer) {
+    if (installedVersion && installedVersion !== VERSION) {
+      await stopDaemon(DATA_DIR)
+    }
+    for (const [name, mode] of RUNTIME_FILES) {
+      const dest = path.join(DATA_DIR, name)
+      await copyFile(path.join(PACKAGE_DIR, 'assets', name), dest)
+      await chmod(dest, mode)
+    }
+    await writeFile(versionFile, `${VERSION}\n`, { mode: 0o644 })
   }
-
-  for (const [name, mode] of RUNTIME_FILES) {
-    const dest = path.join(DATA_DIR, name)
-    await copyFile(path.join(PACKAGE_DIR, 'assets', name), dest)
-    await chmod(dest, mode)
-  }
-  await writeFile(versionFile, `${VERSION}\n`, { mode: 0o644 })
 
   // 图标：优先用 memod.py 生成的托盘图标（与应用内一致）
   const iconPath = path.join(DATA_DIR, 'icon.png')
